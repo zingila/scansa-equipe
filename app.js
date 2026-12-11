@@ -97,12 +97,21 @@ async function boot(){
 function ecranConnexion(){
   $('#app').hidden=true;$('#login').hidden=false;
   const msg=t=>$('#lmsg').textContent=t;
-  $('#lform').onsubmit=async e=>{e.preventDefault();const m=$('#lmail').value.trim().toLowerCase();if(!m)return;
-    $('#lbtn').disabled=true;msg('Envoi…');
+  // Décompte avant un nouvel envoi : Supabase refuse un second mail vers la même adresse avant DELAI secondes.
+  const DELAI=30,btn=$('#lbtn');let minuteur=null;
+  const decompte=fin=>{clearInterval(minuteur);const pas=()=>{const s=Math.ceil((fin-Date.now())/1000);
+      if(s>0){btn.disabled=true;btn.textContent='Renvoyer dans '+s+' s'}else{clearInterval(minuteur);btn.disabled=false;btn.textContent='Renvoyer le lien';localStorage.removeItem('suivi_envoi');if(/décompte/.test($('#lmsg').textContent))msg('Vous pouvez redemander un lien : seul le dernier mail reçu fonctionnera.')}};
+    pas();minuteur=setInterval(pas,1000)};
+  const dernier=+localStorage.getItem('suivi_envoi')||0;
+  if(dernier+DELAI*1000>Date.now()){decompte(dernier+DELAI*1000);$('#lcode').hidden=false}
+  $('#lform').onsubmit=async e=>{e.preventDefault();const m=$('#lmail').value.trim().toLowerCase();if(!m||btn.disabled)return;
+    btn.disabled=true;msg('Envoi…');
     const{error}=await sb.auth.signInWithOtp({email:m,options:{shouldCreateUser:false,emailRedirectTo:location.origin+location.pathname}});
-    $('#lbtn').disabled=false;
-    if(error){msg(/rate|limit/i.test(error.message)?'Trop de demandes : attendez une minute.':'Cette adresse n’a pas accès, ou l’envoi a échoué.');return}
-    msg('C’est parti : ouvrez le mail « Scansa » et cliquez sur le lien (regardez aussi les indésirables).');$('#lcode').hidden=false};
+    btn.disabled=false;
+    if(error){if(/rate|limit|security purposes|seconds/i.test(error.message)){const n=+((error.message.match(/(\d+)\s*sec/)||[])[1])||DELAI;decompte(Date.now()+n*1000);msg('Un mail vient déjà de partir : attendez la fin du décompte avant d’en redemander un.')}
+      else msg('Cette adresse n’a pas accès, ou l’envoi a échoué.');return}
+    const fin=Date.now()+DELAI*1000;localStorage.setItem('suivi_envoi',String(fin-DELAI*1000));decompte(fin);
+    msg('Mail envoyé. Il arrive en général en moins d’une minute : regardez aussi les indésirables. Si vous en redemandez un, seul le dernier mail reçu fonctionne.');$('#lcode').hidden=false};
   $('#lcode').onsubmit=async e=>{e.preventDefault();const{error}=await sb.auth.verifyOtp({email:$('#lmail').value.trim().toLowerCase(),token:$('#lcodev').value.trim(),type:'email'});if(error)msg('Code refusé ou expiré.')};
 }
 async function entrer(session){
