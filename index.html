@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; base-uri 'none'; form-action 'none'">
+<title>Scansa, l'équipe</title>
+<link rel="icon" href="logo.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<section id="login" class="login" hidden>
+  <div class="lbox">
+    <img src="logo.png" alt="" width="56" height="56">
+    <h1>Scansa, l'équipe</h1>
+    <p class="sub" id="lsub">Entrez votre adresse : vous recevez un lien de connexion. Une seule fois par appareil.</p>
+    <form id="lform">
+      <label>Adresse mail<input id="lmail" type="email" autocomplete="email" required></label>
+      <button class="btn p" id="lbtn">Recevoir le lien</button>
+    </form>
+    <form id="lcode" hidden>
+      <label>Ou tapez le code reçu dans le mail<input id="lcodev" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}"></label>
+      <button class="btn">Valider le code</button>
+    </form>
+    <p class="lmsg" id="lmsg" role="status"></p>
+  </div>
+</section>
+
+<div id="app" hidden>
+<div class="mob" id="mob"></div>
+<div class="appg">
+<nav class="side">
+  <div class="brand"><img alt="" src="logo.png"><div>Scansa<small>L'équipe</small></div></div>
+  <div id="nav"></div>
+  <div class="who" id="who"></div>
+</nav>
+<main>
+  <form class="quick" id="qf"><input id="q" autocomplete="off" placeholder="En une ligne : « Br. appeler Muter lundi 10h »" aria-label="Ajouter en une ligne"><kbd>Ctrl K</kbd><button class="btn p s">Ajouter</button></form>
+  <div class="hint" id="hint">Un prénom, une action, un jour. Commencer par « note » pour le journal.</div>
+  <div class="banner" id="ban"></div>
+  <div id="view"></div>
+</main>
+</div>
+</div>
+
+<dialog id="dlg"><form id="frm" method="dialog"></form></dialog>
+<div class="toast" id="toast"><span id="tmsg"></span><button id="tundo" type="button">Annuler</button></div>
+
+<script src="vendor/supabase.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
