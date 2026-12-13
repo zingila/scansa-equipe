@@ -21,7 +21,7 @@ const V=[
  ['Marketing'],['mails','Mails'],['contenus','Contenu'],['veille','Veille'],['pitch','Pitch'],
  ['Carnet'],['contacts','Contacts'],['journal','Journal'],['stats','Statistiques']];
 const F={
-taches:[['titre','Tâche'],['qui','Qui','qui'],['echeance','Échéance','date'],['heure','Heure','time'],['piste','Piste','piste'],['statut','Statut',{'a-faire':'À faire','fait':'Fait'}],['note','Note','area']],
+taches:[['titre','Tâche'],['qui','Qui (une ou plusieurs personnes)','quis'],['echeance','Échéance','date'],['heure','Heure','time'],['piste','Piste','piste'],['statut','Statut',{'a-faire':'À faire','fait':'Fait'}],['note','Note','area']],
 pistes:[['nom','Nom'],['type','Type'],['etape','Étape',ET],['priorite','Priorité',PRIO],['qui','Qui suit','qui'],['prochaine','Prochaine étape'],['relance','Date de relance','date'],['pourquoi','Pourquoi elle compte','area'],['contacts','Personnes','area'],['note','Note','area']],
 contacts:[['nom','Nom'],['org','Organisation'],['role','Rôle'],['mail','Mail','email'],['tel','Téléphone','tel'],['piste','Piste','piste'],['note','Note','area']],
 mails:[['titre','Nom court'],['qui','Qui envoie','qui'],['a','À'],['cc','Copie'],['objet','Objet'],['pj','Pièce jointe'],['corps','Texte','lg'],['statut','Statut',MS],['envoye_le','Envoyé le','date'],['piste','Piste','piste']],
@@ -149,9 +149,12 @@ function navs(){const v=vue();const n={taches:arr('taches').filter(t=>t.statut!=
   $('#nav').innerHTML=V.map(([k,l])=>l?`<a href="#${k}" class="${k===v?'on':''}">${l}${n[k]?`<b class="${k==='valider'?'hot':''}">${n[k]}</b>`:''}</a>`:`<div class="grp">${k}</div>`).join('');
   $('#mob').innerHTML=V.filter(x=>x[1]).map(([k,l])=>`<a href="#${k}" class="${k===v?'on':''}">${l}${n[k]?`<b>${n[k]}</b>`:''}</a>`).join('')}
 function render(){if($('#app').hidden)return;navs();const v=vue();$('#view').innerHTML=(R[v]||R.jour)();bind();if(v==='journal')histo()}
-const qui=k=>k?`<span class="tag n">${h(P[k]||k)}</span>`:'';
+// Une tâche peut avoir plusieurs responsables : qui = « br,nesrine » (ou « tous », ou une seule clé).
+const quis=k=>String(k||'').split(',').map(x=>x.trim()).filter(Boolean);
+const nomQui=k=>k==='tous'?P.tous:quis(k).map(x=>P[x]||x).join(' et ');
+const qui=k=>k?`<span class="tag n">${h(nomQui(k))}</span>`:'';
 const chips=()=>`<div class="bar">${[['','Tout le monde'],...Object.entries(P).filter(([k])=>k!=='tous')].map(([k,l])=>`<button class="chip ${filtre===k?'on':''}" data-f="${k}" type="button">${h(l)}</button>`).join('')}</div>`;
-const pourMoi=t=>!filtre||t.qui===filtre||t.qui==='tous';
+const pourMoi=t=>!filtre||t.qui==='tous'||quis(t.qui).includes(filtre);
 function trow(t){const late=t.statut!=='fait'&&t.echeance&&t.echeance<TODAY;const p=t.piste&&S.pistes[t.piste];
   return `<div class="row ${late?'late':''} ${t.statut==='fait'?'done':''}" data-o="taches/${h(t.id)}"><div class="when">${quand(t.echeance,t.heure)}</div><button class="tick" type="button" aria-label="Fait" data-tick="${h(t.id)}"></button><div><div class="t">${h(t.titre)}</div>${t.note||p?`<div class="meta">${p?h(p.nom)+(t.note?' · ':''):''}${h(t.note||'')}</div>`:''}</div>${qui(t.qui)}</div>`}
 function tlist(l,vide){return l.length?`<div class="list">${l.map(trow).join('')}</div>`:`<div class="list"><div class="empty">${vide}</div></div>`}
@@ -160,7 +163,7 @@ const bascule=()=>`<div class="seg" role="group" aria-label="Affichage des tâch
 function calendrier(taches){const[y,m]=calMois.split('-').map(Number);const d1=new Date(y,m-1,1);const d=new Date(d1);d.setDate(1-((d1.getDay()+6)%7));
   const reu=arr('reunions').filter(r=>r.date);const nomMois=['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'][m-1]+' '+y;
   let cases='';do{for(let i=0;i<7;i++){const j=ymd(d),hors=d.getMonth()!==m-1;
-      const it=taches.filter(t=>t.echeance===j).sort((a,b)=>(a.heure||'99')<(b.heure||'99')?-1:1).map(t=>`<div class="ce ${t.statut==='fait'?'fait':t.echeance<TODAY?'late':''}" data-o="taches/${h(t.id)}" title="${h(t.titre)} · ${h(P[t.qui]||'')}">${t.heure?`<i>${h(t.heure)}</i> `:''}${h(t.titre)}${t.qui&&t.qui!=='tous'?`<em>${h((P[t.qui]||'').slice(0,1))}</em>`:''}</div>`).join('')
+      const it=taches.filter(t=>t.echeance===j).sort((a,b)=>(a.heure||'99')<(b.heure||'99')?-1:1).map(t=>`<div class="ce ${t.statut==='fait'?'fait':t.echeance<TODAY?'late':''}" data-o="taches/${h(t.id)}" title="${h(t.titre)} · ${h(nomQui(t.qui))}">${t.heure?`<i>${h(t.heure)}</i> `:''}${h(t.titre)}${t.qui&&t.qui!=='tous'?`<em>${h(quis(t.qui).map(x=>(P[x]||'').slice(0,1)).join(''))}</em>`:''}</div>`).join('')
         +reu.filter(r=>r.date===j).map(r=>`<div class="ce reu" data-o="reunions/${h(r.id)}" title="Réunion : ${h(r.titre||'')}">${r.heure?`<i>${h(r.heure)}</i> `:''}${h(r.titre||'Réunion')}</div>`).join('');
       cases+=`<div class="cj ${hors?'hors':''} ${j===TODAY?'auj':''}" data-cday="${j}" title="Ajouter une tâche le ${h(fd(j))}"><b>${d.getDate()}</b>${it}</div>`;d.setDate(d.getDate()+1)}}
   while(d.getMonth()===m-1);
@@ -173,8 +176,8 @@ const linkRow=(href,when,titre,meta,q)=>`<a class="row" href="${href}" style="co
 const R={
 jour(){const t=arr('taches').filter(x=>x.statut!=='fait'&&pourMoi(x)).sort(tri);
   const late=t.filter(x=>x.echeance&&x.echeance<TODAY),auj=t.filter(x=>x.echeance===TODAY),sem=t.filter(x=>x.echeance>TODAY&&x.echeance<=addD(7));
-  const m=arr('mails').filter(x=>x.statut!=='envoye'&&(!filtre||x.qui===filtre));
-  const rl=arr('pistes').filter(x=>x.relance&&x.relance<=addD(2)&&x.etape!=='gagne'&&x.etape!=='pause'&&(!filtre||x.qui===filtre));
+  const m=arr('mails').filter(x=>x.statut!=='envoye'&&(!filtre||quis(x.qui).includes(filtre)));
+  const rl=arr('pistes').filter(x=>x.relance&&x.relance<=addD(2)&&x.etape!=='gagne'&&x.etape!=='pause'&&(!filtre||quis(x.qui).includes(filtre)));
   const r=arr('reunions').filter(x=>x.date>=TODAY).sort((a,b)=>a.date<b.date?-1:1)[0];
   const ve=arr('veille').filter(x=>x.statut!=='ecarte'&&x.echeance&&x.echeance>=TODAY&&x.echeance<=addD(10)).sort((a,b)=>a.echeance<b.echeance?-1:1);
   const nv=aValider().length;
@@ -193,18 +196,18 @@ valider(){return rValider()},
 taches(){const t=arr('taches').filter(pourMoi).sort(tri);const a=t.filter(x=>x.statut!=='fait'),f=t.filter(x=>x.statut==='fait').sort((a,b)=>(b.fait_le||b.echeance||'')<(a.fait_le||a.echeance||'')?-1:1);
   return `<h1>Tâches</h1><p class="sub">${a.length} à faire. Cochez le rond quand c’est fait.</p><div class="bar">${chips()}${bascule()}</div><div class="bar"><button class="btn p" data-new="taches" type="button">Nouvelle tâche</button></div>${vueT==='cal'?calendrier(t):tlist(a,'Tout est fait.')+(f.length?'<h2>Fait</h2>'+tlist(f):'')}`},
 
-pistes(){const l=arr('pistes').filter(x=>!filtre||x.qui===filtre);const po={haute:0,moyenne:1,'':2,basse:3};
+pistes(){const l=arr('pistes').filter(x=>!filtre||quis(x.qui).includes(filtre));const po={haute:0,moyenne:1,'':2,basse:3};
   return `<h1>Pipeline</h1><p class="sub">Qui on a vu, où on en est, la prochaine étape. Glissez une carte pour changer d’étape.</p>${chips()}<div class="bar"><button class="btn p" data-new="pistes" type="button">Nouvelle piste</button></div>
   <div class="lane">${Object.keys(ET).map(k=>{const c=l.filter(x=>(x.etape||'a-contacter')===k).sort((a,b)=>(po[a.priorite||'']-po[b.priorite||''])||((a.relance||'9')<(b.relance||'9')?-1:1));
     return `<div data-lane="${k}"><h4>${ET[k]}<span>${c.length}</span></h4>${c.map(pcard).join('')||'<div class="meta" style="padding:0 4px">Aucune</div>'}</div>`}).join('')}</div>`},
 
-mails(){const l=arr('mails').filter(x=>!filtre||x.qui===filtre).sort((a,b)=>(a.statut==='envoye')-(b.statut==='envoye')||((b.envoye_le||'')<(a.envoye_le||'')?-1:1));
+mails(){const l=arr('mails').filter(x=>!filtre||quis(x.qui).includes(filtre)).sort((a,b)=>(a.statut==='envoye')-(b.statut==='envoye')||((b.envoye_le||'')<(a.envoye_le||'')?-1:1));
   return `<h1>Mails</h1><p class="sub">Textes prêts à copier dans votre messagerie. Rien ne part d’ici : une fois envoyé, cliquez « Marquer envoyé ».</p>${chips()}<div class="bar"><button class="btn p" data-new="mails" type="button">Nouveau mail</button></div>
   ${l.map(m=>`<div class="mail"><div class="bar" style="margin:0;justify-content:space-between"><h3 style="margin:0">${h(m.titre)}</h3><span class="tag ${m.statut==='envoye'?'g':''}">${h(MS[m.statut]||'')}${m.envoye_le?' le '+h(fd(m.envoye_le)):''}</span></div>
   <dl><dt>Envoie</dt><dd>${h(P[m.qui]||'')}</dd><span></span><dt>À</dt><dd>${h(m.a)}</dd><button class="btn s" data-cp="${h(m.a)}" type="button">Copier</button><dt>Copie</dt><dd>${h(m.cc)}</dd><button class="btn s" data-cp="${h(m.cc)}" type="button">Copier</button><dt>Objet</dt><dd>${h(m.objet)}</dd><button class="btn s" data-cp="${h(m.objet)}" type="button">Copier</button><dt>Joindre</dt><dd>${h(m.pj)}</dd><span></span></dl>
   ${angles('mails',m)}<pre>${h(m.corps)}</pre><div class="acts"><button class="btn s" data-o="mails/${h(m.id)}" type="button">Modifier</button>${m.statut!=='envoye'?`<button class="btn s" data-sent="${h(m.id)}" type="button">Marquer envoyé</button>`:''}<button class="btn s p" data-cp="${h(m.corps)}" type="button">Copier le texte</button></div></div>`).join('')||'<div class="empty">Aucun mail.</div>'}`},
 
-contenus(){const l=arr('contenus').filter(x=>!filtre||x.qui===filtre);
+contenus(){const l=arr('contenus').filter(x=>!filtre||quis(x.qui).includes(filtre));
   const cal=l.filter(x=>x.date_pub&&x.statut!=='idee').sort((a,b)=>a.date_pub<b.date_pub?-1:1);
   const sel=S.contenus[vueSel]?{id:vueSel,...S.contenus[vueSel]}:null;
   return `<h1>Contenu</h1><p class="sub">Posts et articles : de l’idée à la publication. L’agent propose trois angles, vous choisissez.</p>${chips()}<div class="bar"><button class="btn p" data-new="contenus" type="button">Nouvelle idée</button></div>
@@ -213,7 +216,7 @@ contenus(){const l=arr('contenus').filter(x=>!filtre||x.qui===filtre);
   ${sel?`<h2>Aperçu</h2><div class="li"><div class="hd"><div class="av">S</div><div><b>Scansa</b><div class="meta">${h(CANAL[sel.canal]||'')}${sel.date_pub?' · '+h(fd(sel.date_pub)):''}</div></div></div><pre>${h(sel.texte||'Pas encore de texte : choisissez un angle ou écrivez-le.')}</pre>${angles('contenus',sel)}<div class="acts"><button class="btn s" data-o="contenus/${h(sel.id)}" type="button">Modifier</button>${sel.texte?`<button class="btn s p" data-cp="${h(sel.texte)}" type="button">Copier le texte</button>`:''}</div></div>`:'<p class="meta">Cliquez une carte pour voir l’aperçu ; double-cliquez pour la modifier.</p>'}
   ${cal.length?`<h2>Calendrier</h2><div class="list">${cal.map(x=>`<div class="row" data-o="contenus/${h(x.id)}"><div class="when">${h(rel(x.date_pub))}</div><span></span><div><div class="t">${h(x.titre)}</div><div class="meta">${h(CANAL[x.canal]||'')} · ${h(CS[x.statut]||'')}</div></div>${qui(x.qui)}</div>`).join('')}</div>`:''}`},
 
-veille(){const l=arr('veille').filter(x=>!filtre||x.qui===filtre||!x.qui);const tri2=(a,b)=>(a.echeance||'9')<(b.echeance||'9')?-1:1;
+veille(){const l=arr('veille').filter(x=>!filtre||quis(x.qui).includes(filtre)||!x.qui);const tri2=(a,b)=>(a.echeance||'9')<(b.echeance||'9')?-1:1;
   const sec=(k,vide)=>{const c=l.filter(x=>(x.statut||'a-traiter')===k).sort(tri2);return c.length?`<h2>${VS[k]} · ${c.length}</h2><div class="list">${c.map(x=>{const p=x.piste&&S.pistes[x.piste];return `<div class="row ${x.echeance&&x.echeance<TODAY&&k!=='ecarte'?'late':''}" data-o="veille/${h(x.id)}"><div class="when">${x.echeance?h(rel(x.echeance)):'—'}<small>${x.echeance?'échéance':''}</small></div><span></span><div><div class="t">${h(x.titre)}</div><div class="meta">${h(VT[x.type]||'')}${x.source?' · '+h(x.source):''}${p?' · '+h(p.nom):''}${x.note?' · '+h(x.note):''}</div>${lien(x.lien)?`<div class="meta"><a href="${h(x.lien)}" target="_blank" rel="noopener noreferrer" style="color:var(--acc)">Ouvrir la source</a></div>`:''}</div><div class="bar" style="margin:0">${k==='a-traiter'?`<button class="btn s" data-vs="${h(x.id)}/retenu" type="button">Retenir</button><button class="btn s" data-vs="${h(x.id)}/ecarte" type="button">Écarter</button>`:''}${qui(x.qui)}</div></div>`}).join('')}</div>`:(vide?`<h2>${VS[k]}</h2><div class="list"><div class="empty">${vide}</div></div>`:'')};
   return `<h1>Veille</h1><p class="sub">Appels d’offres (BOAMP, Maximilien), aides, événements, médias. Chaque signal se rattache à une piste.</p>${chips()}<div class="bar"><button class="btn p" data-new="veille" type="button">Nouveau signal</button></div>${sec('a-traiter','Rien à traiter.')}${sec('retenu')}${sec('ecarte')}`},
 
@@ -243,7 +246,8 @@ journal(){const l=arr('journal').sort((a,b)=>a.date<b.date?1:-1);const d=arr('do
 stats(){const t=arr('taches');const sem=addD(-7),mois=addD(-30);
   const faites=t.filter(x=>x.statut==='fait'&&(x.fait_le||'')>=sem);
   const retard=t.filter(x=>x.statut!=='fait'&&x.echeance&&x.echeance<TODAY);
-  const parQ=k=>({faites:faites.filter(x=>x.qui===k).length,ouvertes:t.filter(x=>x.statut!=='fait'&&x.qui===k).length,retard:retard.filter(x=>x.qui===k).length});
+  const aK=(x,k)=>quis(x.qui).includes(k);
+  const parQ=k=>({faites:faites.filter(x=>aK(x,k)).length,ouvertes:t.filter(x=>x.statut!=='fait'&&aK(x,k)).length,retard:retard.filter(x=>aK(x,k)).length});
   const pi=arr('pistes');const mx=Math.max(1,...Object.keys(ET).map(k=>pi.filter(x=>x.etape===k).length));
   const mails=arr('mails').filter(x=>x.statut==='envoye'&&(x.envoye_le||'')>=mois).length;
   const posts=arr('contenus').filter(x=>x.statut==='publie'&&(x.date_pub||'')>=mois).length;
@@ -358,6 +362,8 @@ function action(dec){const l=aValider().sort((a,b)=>(a.cree||'')<(b.cree||'')?-1
   decider(dec==='ecarter'?'ecarter':dec)}
 
 function field([k,l,t],o){const v=o[k]??'';
+  if(t==='quis'){const sel=v==='tous'?Object.keys(P).filter(x=>x!=='tous'):quis(v);
+    return `<fieldset class="quis"><legend>${l}</legend>${Object.entries(P).filter(([x])=>x!=='tous').map(([x,n])=>`<label><input type="checkbox" name="${k}" value="${h(x)}" ${sel.includes(x)?'checked':''}> ${h(n)}</label>`).join('')}</fieldset>`}
   if(t==='qui')t=Object.fromEntries([['','—'],...Object.entries(P)]);
   if(t==='piste'){t={'':'Aucune'};arr('pistes').sort((a,b)=>(a.nom||'').localeCompare(b.nom||'','fr')).forEach(p=>t[p.id]=p.nom)}
   if(t&&typeof t==='object')return `<label>${l}<select name="${k}">${Object.entries(t).map(([a,b])=>`<option value="${h(a)}" ${String(v)===a?'selected':''}>${h(b)}</option>`).join('')}</select></label>`;
@@ -365,11 +371,11 @@ function field([k,l,t],o){const v=o[k]??'';
   return `<label>${l}<input name="${k}" type="${t||'text'}" value="${h(v)}"></label>`}
 function lies(c,id){if(!id||c!=='pistes')return'';const t=arr('taches').filter(x=>x.piste===id).sort(tri),m=arr('mails').filter(x=>x.piste===id),v=arr('veille').filter(x=>x.piste===id),ct=arr('contacts').filter(x=>x.piste===id);
   if(!t.length&&!m.length&&!v.length&&!ct.length)return'';
-  return `<div class="linked">${t.length?`<h4>Tâches</h4>${t.map(x=>`<div>${x.statut==='fait'?'✓':'○'} ${h(x.titre)} <span class="meta">· ${h(rel(x.echeance))} · ${h(P[x.qui]||'')}</span></div>`).join('')}`:''}${m.length?`<h4>Mails</h4>${m.map(x=>`<div>${h(x.titre)} <span class="meta">· ${h(MS[x.statut]||'')}</span></div>`).join('')}`:''}${ct.length?`<h4>Contacts</h4>${ct.map(x=>`<div>${h(x.nom)} <span class="meta">· ${h(x.role||'')}</span></div>`).join('')}`:''}${v.length?`<h4>Veille</h4>${v.map(x=>`<div>${h(x.titre)}</div>`).join('')}`:''}</div>`}
+  return `<div class="linked">${t.length?`<h4>Tâches</h4>${t.map(x=>`<div>${x.statut==='fait'?'✓':'○'} ${h(x.titre)} <span class="meta">· ${h(rel(x.echeance))} · ${h(nomQui(x.qui))}</span></div>`).join('')}`:''}${m.length?`<h4>Mails</h4>${m.map(x=>`<div>${h(x.titre)} <span class="meta">· ${h(MS[x.statut]||'')}</span></div>`).join('')}`:''}${ct.length?`<h4>Contacts</h4>${ct.map(x=>`<div>${h(x.nom)} <span class="meta">· ${h(x.role||'')}</span></div>`).join('')}`:''}${v.length?`<h4>Veille</h4>${v.map(x=>`<div>${h(x.titre)}</div>`).join('')}`:''}</div>`}
 function edit(c,id,opt={}){if(!F[c])return;const o=opt.preset||(id?S[c][id]:{...(DEF()[c]||{})});if(c==='pitch'&&!id&&!opt.preset)o.ordre=arr('pitch').length+1;const f=$('#frm');
   f.innerHTML=`<h3>${opt.onSave?'Corriger puis valider':id?'Modifier':'Ajouter'} : ${h(NOM[c]||c)}</h3>${F[c].map(x=>field(x,o)).join('')}${lies(c,id)}<div class="acts">${id&&!opt.onSave?'<button class="btn del" type="button" id="fdel">Mettre à la corbeille</button>':''}<button class="btn" type="button" id="fno">Fermer</button><button class="btn p" id="fok">${opt.onSave?'Valider':'Enregistrer'}</button></div>`;
   $('#fno').onclick=()=>$('#dlg').close();if(id&&!opt.onSave)$('#fdel').onclick=()=>{$('#dlg').close();del(c,id)};
-  f.onsubmit=e=>{e.preventDefault();const n={...o};F[c].forEach(([k,,t])=>{const v=f.elements[k].value.trim();n[k]=t==='number'&&k==='ordre'?Number(v)||0:v});delete n.id;
+  f.onsubmit=e=>{e.preventDefault();const n={...o};F[c].forEach(([k,,t])=>{if(t==='quis'){const c2=[...f.querySelectorAll(`input[name="${k}"]:checked`)].map(x=>x.value),tout=Object.keys(P).filter(x=>x!=='tous');n[k]=c2.length&&c2.length===tout.length?'tous':c2.join(',');return}const v=f.elements[k].value.trim();n[k]=t==='number'&&k==='ordre'?Number(v)||0:v});delete n.id;
     if(c==='taches'&&n.statut==='fait'&&!n.fait_le)n.fait_le=TODAY;$('#dlg').close();
     if(opt.onSave)opt.onSave(n);else{save(c,id||nid(c),n);toast('Enregistré.',1)}};
   $('#dlg').showModal();setTimeout(()=>f.querySelector('input,textarea')?.focus(),30)}
@@ -377,7 +383,9 @@ $('#dlg').addEventListener('close',()=>render());
 
 /* ---------- en une ligne ---------- */
 function parse(s){let t=' '+s.trim()+' ',o={qui:'',echeance:'',heure:''};
-  for(const[r,k]of ALIAS){if(r.test(t)){o.qui=k;t=t.replace(r,' ');break}}
+  // plusieurs prénoms possibles : « tâche Br. et Nesrine appeler l'ADIL lundi »
+  const vus=[];for(const[r,k]of ALIAS){while(r.test(t)){if(!vus.includes(k))vus.push(k);t=t.replace(r,' ')}}
+  t=t.replace(/^\s*(et|,)\s+/i,' ');o.qui=vus.includes('tous')?'tous':vus.join(',');
   const hm=t.match(/\s(?:à\s)?(\d{1,2})\s?h\s?(\d{2})?\s/i);if(hm){o.heure=pad(+hm[1])+':'+(hm[2]||'00');t=t.replace(hm[0],' ')}
   const lc=t.toLowerCase();let m;
   if(m=lc.match(/\s(aujourd'hui|aujourd’hui|ce soir)\s/)){o.echeance=TODAY;if(m[1]==='ce soir'&&!o.heure)o.heure='21:00'}
@@ -394,7 +402,7 @@ const HINT='« Tâche … » ajoute une tâche tout de suite. Tout le reste part
 const TACHE=/^t[âa]ches?\b\s*[:.,-]?\s*/i;
 $('#q').oninput=()=>{const v=$('#q').value.trim();if(!v){$('#hint').textContent=HINT;return}
   if(!TACHE.test(v)){$('#hint').textContent='Pour l’agent : il le range ce soir à 23 h (tâche, piste, mail, veille, contenu…), puis vous validez.';return}
-  const o=parse(v.replace(TACHE,''));$('#hint').textContent='Tâche tout de suite : '+(o.titre||'…')+' · '+(P[o.qui]||P[moi]||'Les trois')+' · '+(o.echeance?rel(o.echeance)+(rel(o.echeance)!==fd(o.echeance)?' '+fd(o.echeance):''):'aujourd’hui')+(o.heure?' à '+o.heure:'')};
+  const o=parse(v.replace(TACHE,''));$('#hint').textContent='Tâche tout de suite : '+(o.titre||'…')+' · '+(o.qui?nomQui(o.qui):P[moi]||'Les trois')+' · '+(o.echeance?rel(o.echeance)+(rel(o.echeance)!==fd(o.echeance)?' '+fd(o.echeance):''):'aujourd’hui')+(o.heure?' à '+o.heure:'')};
 $('#qf').onsubmit=e=>{e.preventDefault();const v=$('#q').value.trim();if(!v)return;
   if(TACHE.test(v)){const o=parse(v.replace(TACHE,''));if(!o.titre)return;save('taches',nid('taches'),{titre:o.titre,qui:o.qui||moi||'tous',echeance:o.echeance||TODAY,heure:o.heure,piste:'',statut:'a-faire',note:''});toast('Tâche ajoutée.',1)}
   else{save('notes',nid('notes'),{date:TODAY,titre:'Ajout rapide',qui:moi,texte:v,statut:'a-traiter',resume:'',origine:'barre'});toast('Envoyé à l’agent : il le range ce soir, à valider dans « À valider ».',1)}
