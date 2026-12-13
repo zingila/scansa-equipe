@@ -47,11 +47,14 @@ const MOIS=['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.',
 const fd=s=>{if(!s)return'';const d=pd(s);return isNaN(d)?h(s):d.getDate()+' '+MOIS[d.getMonth()]};
 const fdl=s=>{const d=pd(s);return JOURS[d.getDay()]+' '+d.getDate()+' '+['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'][d.getMonth()]};
 const rel=s=>{if(!s)return'Sans date';if(s===TODAY)return'Aujourd’hui';if(s===addD(1))return'Demain';if(s===addD(-1))return'Hier';const k=(pd(s)-pd(TODAY))/864e5;return k>0&&k<7?JOURS[pd(s).getDay()].replace(/^./,c=>c.toUpperCase()):fd(s)};
+// Colonne de date : « Lundi » + la vraie date dessous (et l'heure), pour qu'on voie toujours le jour exact.
+const quand=(d,hr)=>{const r=rel(d);const sous=[d&&r!==fd(d)?fd(d):'',hr||''].filter(Boolean).join(' · ');return h(r)+`<small>${h(sous)}</small>`};
 const arr=c=>Object.entries(S[c]||{}).map(([id,o])=>({id,...o}));
 const nid=c=>c.slice(0,1)+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const lien=u=>/^https:\/\//.test(u||'')?u:'';
 let moi='',filtre='',sb=null,mode='',undo=null,monMail='';
 try{filtre=localStorage.getItem('scansa-filtre')||''}catch(e){}
+let vueT='liste',calMois=TODAY.slice(0,7);try{vueT=localStorage.getItem('scansa-vue-taches')==='cal'?'cal':'liste'}catch(e){}
 
 /* ---------- stockage ---------- */
 const LK='scansa-suivi-demo';
@@ -150,8 +153,20 @@ const qui=k=>k?`<span class="tag n">${h(P[k]||k)}</span>`:'';
 const chips=()=>`<div class="bar">${[['','Tout le monde'],...Object.entries(P).filter(([k])=>k!=='tous')].map(([k,l])=>`<button class="chip ${filtre===k?'on':''}" data-f="${k}" type="button">${h(l)}</button>`).join('')}</div>`;
 const pourMoi=t=>!filtre||t.qui===filtre||t.qui==='tous';
 function trow(t){const late=t.statut!=='fait'&&t.echeance&&t.echeance<TODAY;const p=t.piste&&S.pistes[t.piste];
-  return `<div class="row ${late?'late':''} ${t.statut==='fait'?'done':''}" data-o="taches/${h(t.id)}"><div class="when">${h(rel(t.echeance))}<small>${h(t.heure||'')}</small></div><button class="tick" type="button" aria-label="Fait" data-tick="${h(t.id)}"></button><div><div class="t">${h(t.titre)}</div>${t.note||p?`<div class="meta">${p?h(p.nom)+(t.note?' · ':''):''}${h(t.note||'')}</div>`:''}</div>${qui(t.qui)}</div>`}
+  return `<div class="row ${late?'late':''} ${t.statut==='fait'?'done':''}" data-o="taches/${h(t.id)}"><div class="when">${quand(t.echeance,t.heure)}</div><button class="tick" type="button" aria-label="Fait" data-tick="${h(t.id)}"></button><div><div class="t">${h(t.titre)}</div>${t.note||p?`<div class="meta">${p?h(p.nom)+(t.note?' · ':''):''}${h(t.note||'')}</div>`:''}</div>${qui(t.qui)}</div>`}
 function tlist(l,vide){return l.length?`<div class="list">${l.map(trow).join('')}</div>`:`<div class="list"><div class="empty">${vide}</div></div>`}
+/* ---------- calendrier des tâches ---------- */
+const bascule=()=>`<div class="seg" role="group" aria-label="Affichage des tâches"><button type="button" data-vt="liste" class="${vueT==='liste'?'on':''}">Liste</button><button type="button" data-vt="cal" class="${vueT==='cal'?'on':''}">Calendrier</button></div>`;
+function calendrier(taches){const[y,m]=calMois.split('-').map(Number);const d1=new Date(y,m-1,1);const d=new Date(d1);d.setDate(1-((d1.getDay()+6)%7));
+  const reu=arr('reunions').filter(r=>r.date);const nomMois=['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'][m-1]+' '+y;
+  let cases='';do{for(let i=0;i<7;i++){const j=ymd(d),hors=d.getMonth()!==m-1;
+      const it=taches.filter(t=>t.echeance===j).sort((a,b)=>(a.heure||'99')<(b.heure||'99')?-1:1).map(t=>`<div class="ce ${t.statut==='fait'?'fait':t.echeance<TODAY?'late':''}" data-o="taches/${h(t.id)}" title="${h(t.titre)} · ${h(P[t.qui]||'')}">${t.heure?`<i>${h(t.heure)}</i> `:''}${h(t.titre)}${t.qui&&t.qui!=='tous'?`<em>${h((P[t.qui]||'').slice(0,1))}</em>`:''}</div>`).join('')
+        +reu.filter(r=>r.date===j).map(r=>`<div class="ce reu" data-o="reunions/${h(r.id)}" title="Réunion : ${h(r.titre||'')}">${r.heure?`<i>${h(r.heure)}</i> `:''}${h(r.titre||'Réunion')}</div>`).join('');
+      cases+=`<div class="cj ${hors?'hors':''} ${j===TODAY?'auj':''}" data-cday="${j}" title="Ajouter une tâche le ${h(fd(j))}"><b>${d.getDate()}</b>${it}</div>`;d.setDate(d.getDate()+1)}}
+  while(d.getMonth()===m-1);
+  const sans=taches.filter(t=>!t.echeance&&t.statut!=='fait');
+  return `<div class="calh"><button class="btn s" type="button" data-cm="-1" aria-label="Mois précédent">‹</button><b>${nomMois}</b><button class="btn s" type="button" data-cm="1" aria-label="Mois suivant">›</button>${calMois!==TODAY.slice(0,7)?'<button class="btn s" type="button" data-cm="0">Ce mois-ci</button>':''}<span class="meta">Cliquez un jour pour y ajouter une tâche.</span></div>
+  <div class="cal"><div class="cjs">${['Lun.','Mar.','Mer.','Jeu.','Ven.','Sam.','Dim.'].map(x=>`<span>${x}</span>`).join('')}</div><div class="cg">${cases}</div></div>${sans.length?'<h2>Sans date</h2>'+tlist(sans):''}`}
 const tri=(a,b)=>(a.echeance||'9')+(a.heure||'')<(b.echeance||'9')+(b.heure||'')?-1:1;
 const linkRow=(href,when,titre,meta,q)=>`<a class="row" href="${href}" style="color:inherit;text-decoration:none"><div class="when">${when}</div><span></span><div><div class="t">${titre}</div>${meta?`<div class="meta">${meta}</div>`:''}</div>${q||''}</a>`;
 
@@ -163,19 +178,20 @@ jour(){const t=arr('taches').filter(x=>x.statut!=='fait'&&pourMoi(x)).sort(tri);
   const r=arr('reunions').filter(x=>x.date>=TODAY).sort((a,b)=>a.date<b.date?-1:1)[0];
   const ve=arr('veille').filter(x=>x.statut!=='ecarte'&&x.echeance&&x.echeance>=TODAY&&x.echeance<=addD(10)).sort((a,b)=>a.echeance<b.echeance?-1:1);
   const nv=aValider().length;
-  return `<h1>${h(fdl(TODAY).replace(/^./,c=>c.toUpperCase()))}</h1><p class="sub">${moi?'Bonjour '+h(P[moi])+'. ':''}Ce qui attend l’équipe, du plus pressé au plus loin.</p>${chips()}
+  const cal=vueT==='cal';
+  return `<h1>${h(fdl(TODAY).replace(/^./,c=>c.toUpperCase()))}</h1><p class="sub">${moi?'Bonjour '+h(P[moi])+'. ':''}Ce qui attend l’équipe, du plus pressé au plus loin.</p><div class="bar">${chips()}${bascule()}</div>
   <div class="big"><div class="r"><b>${late.length}</b><span>en retard</span></div><div><b>${auj.length}</b><span>aujourd’hui</span></div><div><b>${sem.length}</b><span>dans les 7 jours</span></div><a href="#valider" class="${nv?'r':''}"><b>${nv}</b><span>à valider</span></a></div>
-  ${late.length?'<h2>En retard</h2>'+tlist(late):''}<h2>Aujourd’hui</h2>${tlist(auj,'Rien de prévu aujourd’hui.')}
+  ${(()=>{const l=cal?late.filter(x=>x.echeance.slice(0,7)!==calMois):late;return l.length?`<h2>En retard${cal?' (hors du mois affiché)':''}</h2>`+tlist(l):''})()}${cal?'<h2>Calendrier des tâches</h2>'+calendrier(arr('taches').filter(pourMoi)):`<h2>Aujourd’hui</h2>${tlist(auj,'Rien de prévu aujourd’hui.')}`}
   ${m.length?`<h2>Mails à envoyer ou à confirmer</h2><div class="list">${m.map(x=>linkRow('#mails','Mail',h(x.titre)+' : '+h(x.objet),h(MS[x.statut]||''),qui(x.qui))).join('')}</div>`:''}
   ${r?`<h2>Prochaine réunion</h2><div class="list">${linkRow('#reunions',h(rel(r.date))+`<small>${h(r.heure||'heure à fixer')}</small>`,h(r.titre),h(r.lieu||''))}</div>`:''}
-  ${rl.length?`<h2>Pistes à relancer</h2><div class="list">${rl.map(x=>`<div class="row" data-o="pistes/${h(x.id)}"><div class="when">${h(rel(x.relance))}</div><span></span><div><div class="t">${h(x.nom)}</div><div class="meta">${h(x.prochaine||'')}</div></div>${qui(x.qui)}</div>`).join('')}</div>`:''}
-  ${ve.length?`<h2>Échéances de la veille</h2><div class="list">${ve.map(x=>`<div class="row" data-o="veille/${h(x.id)}"><div class="when">${h(rel(x.echeance))}</div><span></span><div><div class="t">${h(x.titre)}</div><div class="meta">${h(VT[x.type]||'')}${x.source?' · '+h(x.source):''}</div></div>${qui(x.qui)}</div>`).join('')}</div>`:''}
-  <h2>Cette semaine</h2>${tlist(sem,'Rien d’autre cette semaine.')}`},
+  ${rl.length?`<h2>Pistes à relancer</h2><div class="list">${rl.map(x=>`<div class="row" data-o="pistes/${h(x.id)}"><div class="when">${quand(x.relance)}</div><span></span><div><div class="t">${h(x.nom)}</div><div class="meta">${h(x.prochaine||'')}</div></div>${qui(x.qui)}</div>`).join('')}</div>`:''}
+  ${ve.length?`<h2>Échéances de la veille</h2><div class="list">${ve.map(x=>`<div class="row" data-o="veille/${h(x.id)}"><div class="when">${quand(x.echeance)}</div><span></span><div><div class="t">${h(x.titre)}</div><div class="meta">${h(VT[x.type]||'')}${x.source?' · '+h(x.source):''}</div></div>${qui(x.qui)}</div>`).join('')}</div>`:''}
+  ${cal?'':`<h2>Cette semaine</h2>${tlist(sem,'Rien d’autre cette semaine.')}`}`},
 
 valider(){return rValider()},
 
 taches(){const t=arr('taches').filter(pourMoi).sort(tri);const a=t.filter(x=>x.statut!=='fait'),f=t.filter(x=>x.statut==='fait').sort((a,b)=>(b.fait_le||b.echeance||'')<(a.fait_le||a.echeance||'')?-1:1);
-  return `<h1>Tâches</h1><p class="sub">${a.length} à faire. Cochez le rond quand c’est fait.</p>${chips()}<div class="bar"><button class="btn p" data-new="taches" type="button">Nouvelle tâche</button></div>${tlist(a,'Tout est fait.')}${f.length?'<h2>Fait</h2>'+tlist(f):''}`},
+  return `<h1>Tâches</h1><p class="sub">${a.length} à faire. Cochez le rond quand c’est fait.</p><div class="bar">${chips()}${bascule()}</div><div class="bar"><button class="btn p" data-new="taches" type="button">Nouvelle tâche</button></div>${vueT==='cal'?calendrier(t):tlist(a,'Tout est fait.')+(f.length?'<h2>Fait</h2>'+tlist(f):'')}`},
 
 pistes(){const l=arr('pistes').filter(x=>!filtre||x.qui===filtre);const po={haute:0,moyenne:1,'':2,basse:3};
   return `<h1>Pipeline</h1><p class="sub">Qui on a vu, où on en est, la prochaine étape. Glissez une carte pour changer d’étape.</p>${chips()}<div class="bar"><button class="btn p" data-new="pistes" type="button">Nouvelle piste</button></div>
@@ -313,6 +329,9 @@ function bind(){
   all('[data-o]',b=>b.onclick=e=>{const k=e.target.closest('a,button');if(k&&k!==b)return;if(b.dataset.sel)return;const[c,id]=b.dataset.o.split('/');edit(c,id)});
   all('[data-sel]',b=>{b.onclick=()=>{vueSel=b.dataset.sel;render()};b.ondblclick=()=>edit('contenus',b.dataset.sel)});
   all('[data-new]',b=>b.onclick=()=>edit(b.dataset.new,null));
+  all('[data-vt]',b=>b.onclick=()=>{vueT=b.dataset.vt;try{localStorage.setItem('scansa-vue-taches',vueT)}catch(e){}render()});
+  all('[data-cm]',b=>b.onclick=()=>{const k=+b.dataset.cm;if(!k)calMois=TODAY.slice(0,7);else{const[y,m]=calMois.split('-').map(Number);const d=new Date(y,m-1+k,1);calMois=d.getFullYear()+'-'+pad(d.getMonth()+1)}render()});
+  all('[data-cday]',b=>b.onclick=e=>{if(e.target.closest('[data-o]'))return;edit('taches',null,{preset:{...DEF().taches,echeance:b.dataset.cday}})});
   all('[data-cp]',b=>b.onclick=e=>{e.stopPropagation();cp(b.dataset.cp)});
   all('[data-ics]',b=>b.onclick=e=>{e.stopPropagation();cp(ics({id:b.dataset.ics,...S.reunions[b.dataset.ics]}))});
   all('[data-newnote]',b=>b.onclick=()=>{const r=S.reunions[b.dataset.newnote];setTimeout(()=>{const f=$('#nform');if(f&&r){f.elements.date.value=r.date||TODAY;f.elements.titre.value=r.titre||'';f.elements.texte.focus()}},50)});
@@ -370,13 +389,16 @@ function parse(s){let t=' '+s.trim()+' ',o={qui:'',echeance:'',heure:''};
   else if(m=lc.match(/\s(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\s/)){let k=(JOURS.indexOf(m[1])-new Date().getDay()+7)%7||7;o.echeance=addD(k)}
   if(m)t=t.slice(0,m.index)+' '+t.slice(m.index+m[0].length);
   o.titre=t.replace(/\s(le|à|pour)\s*$/i,' ').replace(/\s+/g,' ').trim();o.titre=o.titre.charAt(0).toUpperCase()+o.titre.slice(1);return o}
-const HINT='Un prénom, une action, un jour. Commencer par « note » pour le journal.';
+// « tâche … » : tâche créée tout de suite. Tout le reste part à l'agent (note « Ajout rapide »), traité le soir, à valider.
+const HINT='« Tâche … » ajoute une tâche tout de suite. Tout le reste part à l’agent, qui le range ce soir (à valider).';
+const TACHE=/^t[âa]ches?\b\s*[:.,-]?\s*/i;
 $('#q').oninput=()=>{const v=$('#q').value.trim();if(!v){$('#hint').textContent=HINT;return}
-  if(/^note\b/i.test(v)){$('#hint').textContent='Au journal, daté d’aujourd’hui.';return}const o=parse(v);$('#hint').textContent='Tâche : '+(o.titre||'…')+' · '+(P[o.qui]||P[moi]||'Les trois')+' · '+(o.echeance?rel(o.echeance):'aujourd’hui')+(o.heure?' à '+o.heure:'')};
+  if(!TACHE.test(v)){$('#hint').textContent='Pour l’agent : il le range ce soir à 23 h (tâche, piste, mail, veille, contenu…), puis vous validez.';return}
+  const o=parse(v.replace(TACHE,''));$('#hint').textContent='Tâche tout de suite : '+(o.titre||'…')+' · '+(P[o.qui]||P[moi]||'Les trois')+' · '+(o.echeance?rel(o.echeance)+(rel(o.echeance)!==fd(o.echeance)?' '+fd(o.echeance):''):'aujourd’hui')+(o.heure?' à '+o.heure:'')};
 $('#qf').onsubmit=e=>{e.preventDefault();const v=$('#q').value.trim();if(!v)return;
-  if(/^note\b/i.test(v))save('journal',nid('journal'),{date:TODAY,qui:moi,texte:v.replace(/^note\s*:?\s*/i,'')});
-  else{const o=parse(v);save('taches',nid('taches'),{titre:o.titre,qui:o.qui||moi||'tous',echeance:o.echeance||TODAY,heure:o.heure,piste:'',statut:'a-faire',note:''})}
-  $('#q').value='';$('#q').oninput();toast('Ajouté.',1)};
+  if(TACHE.test(v)){const o=parse(v.replace(TACHE,''));if(!o.titre)return;save('taches',nid('taches'),{titre:o.titre,qui:o.qui||moi||'tous',echeance:o.echeance||TODAY,heure:o.heure,piste:'',statut:'a-faire',note:''});toast('Tâche ajoutée.',1)}
+  else{save('notes',nid('notes'),{date:TODAY,titre:'Ajout rapide',qui:moi,texte:v,statut:'a-traiter',resume:'',origine:'barre'});toast('Envoyé à l’agent : il le range ce soir, à valider dans « À valider ».',1)}
+  $('#q').value='';$('#q').oninput()};
 document.addEventListener('keydown',e=>{
   if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();$('#q').focus();return}
   if(vue()!=='valider'||$('#dlg').open||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||'')||e.metaKey||e.ctrlKey||e.altKey)return;
