@@ -59,6 +59,7 @@ let vueT='liste',calMois=TODAY.slice(0,7);try{vueT=localStorage.getItem('scansa-
 /* ---------- stockage ---------- */
 const LK='scansa-suivi-demo';
 const CFG=window.SUIVI_CONFIG||{};
+try{if(location.hash==='#telephone')localStorage.setItem('suivi_tel','1')}catch(e){}
 const local=/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 function lsave(){try{localStorage.setItem(LK,JSON.stringify(S))}catch(e){}}
 async function save(c,id,o){S[c][id]=o;render();
@@ -126,10 +127,14 @@ async function entrer(session){
   P={tous:'Les trois'};ALIAS=[[/\s(tous|les trois|équipe)\s/i,'tous']];
   m.forEach(x=>{P[x.cle]=x.prenom;const n=[x.prenom.replace(/\.$/,''),...(x.alias||[])].map(a=>a.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));ALIAS.unshift([new RegExp('\\s('+n.join('|')+')\\.?\\s','i'),x.cle])});
   moi=(m.find(x=>x.email===monMail)||{}).cle||'';
-  $('#who').innerHTML=`<div>Connecté : <b>${h(P[moi]||monMail)}</b></div><button type="button" id="out">Se déconnecter</button>`;
+  $('#who').innerHTML=`<div>Connecté : <b>${h(P[moi]||monMail)}</b></div><button type="button" data-tel>Calendrier sur mon téléphone</button><button type="button" id="out">Se déconnecter</button>`;
+  $('#who [data-tel]').onclick=()=>calTel();
   $('#out').onclick=async()=>{await sb.auth.signOut();location.reload()};
   render();note('Chargement…');
   try{await chargerDb();$('#ban').classList.remove('on');ecouter();render()}catch(e){note('Données indisponibles ('+h(e.message||e.code)+').')}
+  // Lien « Ajouter mes tâches au calendrier » du récap du matin : equipe.scansa.fr/#telephone
+  // (le lien de connexion par mail perd le « #telephone » : on s'en souvient dans le navigateur)
+  if(location.hash==='#telephone'||localStorage.getItem('suivi_tel')){localStorage.removeItem('suivi_tel');history.replaceState(null,'',location.pathname+location.search+'#taches');render();calTel()}
 }
 async function bootDemo(){
   mode='demo';$('#app').hidden=false;
@@ -168,7 +173,7 @@ function calendrier(taches){const[y,m]=calMois.split('-').map(Number);const d1=n
       cases+=`<div class="cj ${hors?'hors':''} ${j===TODAY?'auj':''}" data-cday="${j}" title="Ajouter une tâche le ${h(fd(j))}"><b>${d.getDate()}</b>${it}</div>`;d.setDate(d.getDate()+1)}}
   while(d.getMonth()===m-1);
   const sans=taches.filter(t=>!t.echeance&&t.statut!=='fait');
-  return `<div class="calh"><button class="btn s" type="button" data-cm="-1" aria-label="Mois précédent">‹</button><b>${nomMois}</b><button class="btn s" type="button" data-cm="1" aria-label="Mois suivant">›</button>${calMois!==TODAY.slice(0,7)?'<button class="btn s" type="button" data-cm="0">Ce mois-ci</button>':''}<span class="meta">Cliquez un jour pour y ajouter une tâche.</span></div>
+  return `<div class="calh"><button class="btn s" type="button" data-cm="-1" aria-label="Mois précédent">‹</button><b>${nomMois}</b><button class="btn s" type="button" data-cm="1" aria-label="Mois suivant">›</button>${calMois!==TODAY.slice(0,7)?'<button class="btn s" type="button" data-cm="0">Ce mois-ci</button>':''}<span class="meta">Cliquez un jour pour y ajouter une tâche.</span><button class="btn s tel" type="button" data-tel>Sur mon téléphone</button></div>
   <div class="cal"><div class="cjs">${['Lun.','Mar.','Mer.','Jeu.','Ven.','Sam.','Dim.'].map(x=>`<span>${x}</span>`).join('')}</div><div class="cg">${cases}</div></div>${sans.length?'<h2>Sans date</h2>'+tlist(sans):''}`}
 const tri=(a,b)=>(a.echeance||'9')+(a.heure||'')<(b.echeance||'9')+(b.heure||'')?-1:1;
 const linkRow=(href,when,titre,meta,q)=>`<a class="row" href="${href}" style="color:inherit;text-decoration:none"><div class="when">${when}</div><span></span><div><div class="t">${titre}</div>${meta?`<div class="meta">${meta}</div>`:''}</div>${q||''}</a>`;
@@ -335,6 +340,7 @@ function bind(){
   all('[data-new]',b=>b.onclick=()=>edit(b.dataset.new,null));
   all('[data-vt]',b=>b.onclick=()=>{vueT=b.dataset.vt;try{localStorage.setItem('scansa-vue-taches',vueT)}catch(e){}render()});
   all('[data-cm]',b=>b.onclick=()=>{const k=+b.dataset.cm;if(!k)calMois=TODAY.slice(0,7);else{const[y,m]=calMois.split('-').map(Number);const d=new Date(y,m-1+k,1);calMois=d.getFullYear()+'-'+pad(d.getMonth()+1)}render()});
+  all('[data-tel]',b=>b.onclick=()=>calTel());
   all('[data-cday]',b=>b.onclick=e=>{if(e.target.closest('[data-o]'))return;edit('taches',null,{preset:{...DEF().taches,echeance:b.dataset.cday}})});
   all('[data-cp]',b=>b.onclick=e=>{e.stopPropagation();cp(b.dataset.cp)});
   all('[data-ics]',b=>b.onclick=e=>{e.stopPropagation();cp(ics({id:b.dataset.ics,...S.reunions[b.dataset.ics]}))});
@@ -380,6 +386,25 @@ function edit(c,id,opt={}){if(!F[c])return;const o=opt.preset||(id?S[c][id]:{...
     if(opt.onSave)opt.onSave(n);else{save(c,id||nid(c),n);toast('Enregistré.',1)}};
   $('#dlg').showModal();setTimeout(()=>f.querySelector('input,textarea')?.focus(),30)}
 $('#dlg').addEventListener('close',()=>render());
+// Calendrier par abonnement : lien privé du membre connecté (fonction Supabase « calendrier »).
+async function calTel(nouveau){const f=$('#frm');
+  const fermer=`<div class="acts"><button class="btn" type="button" id="fno">Fermer</button></div>`;
+  if(mode!=='db'){f.innerHTML=`<h3>Calendrier sur mon téléphone</h3><p>Disponible sur la vraie version, après connexion : equipe.scansa.fr.</p>${fermer}`;$('#fno').onclick=()=>$('#dlg').close();if(!$('#dlg').open)$('#dlg').showModal();return}
+  f.innerHTML=`<h3>Calendrier sur mon téléphone</h3><p class="meta">Préparation du lien…</p>`;if(!$('#dlg').open)$('#dlg').showModal();
+  const{data:j,error}=await sb.rpc('mon_lien_calendrier',{nouveau:!!nouveau});
+  if(error||!j){f.innerHTML=`<h3>Calendrier sur mon téléphone</h3><p>Le lien n’a pas pu être préparé (${h(error?.message||'erreur')}).</p>${fermer}`;$('#fno').onclick=()=>$('#dlg').close();return}
+  const url=CFG.url+'/functions/v1/calendrier?cle='+j,web=url.replace(/^https:/,'webcal:');
+  f.innerHTML=`<h3>Calendrier sur mon téléphone</h3>
+  <p>Vos tâches (et celles des trois), les relances de vos pistes, les réunions et les clôtures de concours s’affichent dans le calendrier de votre téléphone, sous le nom « Scansa · ${h(P[moi]||'')} ». Il se met à jour tout seul ; on modifie toujours dans le suivi.</p>
+  <p><a class="btn p" href="${h(web)}">Ajouter sur ce téléphone</a> <span class="meta">sur iPhone : touchez, puis « S’abonner »</span></p>
+  <label>Mon lien privé<input id="calu" readonly value="${h(url)}"></label>
+  <div><button class="btn s" type="button" id="calc">Copier le lien</button></div>
+  <details><summary>Ajouter à la main</summary><p><b>iPhone :</b> Réglages › Calendrier › Comptes › Ajouter un compte › Autre › Ajouter un calendrier avec abonnement, puis collez le lien.</p><p><b>Android :</b> sur un ordinateur, ouvrez Google Agenda › « Autres agendas » › + › « À partir de l’URL », collez le lien. L’agenda apparaît ensuite sur le téléphone (Google peut mettre quelques heures à le rafraîchir).</p><p><b>Outlook :</b> Ajouter un calendrier › S’abonner à partir du web.</p></details>
+  <p class="meta">Ce lien est personnel : ne le partagez pas. S’il a circulé, changez-le : l’ancien cessera de marcher et il faudra ajouter le nouveau.</p>
+  <div class="acts"><button class="btn del" type="button" id="caln">Changer de lien</button><button class="btn" type="button" id="fno">Fermer</button></div>`;
+  $('#fno').onclick=()=>$('#dlg').close();
+  $('#calc').onclick=async()=>{try{await navigator.clipboard.writeText(url);$('#calc').textContent='Lien copié'}catch(e){$('#calu').select()}};
+  $('#caln').onclick=()=>{if(confirm('Changer de lien ? L’ancien cessera de marcher sur vos appareils.'))calTel(true)}}
 
 /* ---------- en une ligne ---------- */
 function parse(s){let t=' '+s.trim()+' ',o={qui:'',echeance:'',heure:''};
