@@ -13,6 +13,7 @@ const CS={'idee':'Idée','brouillon':'Brouillon','valide':'Validé','publie':'Pu
 const CANAL={'linkedin':'LinkedIn','instagram':'Instagram','site':'Site scansa.fr','presse':'Presse','autre':'Autre'};
 const VT={'appel-offres':'Appel d’offres','subvention':'Subvention, aide','concours':'Concours, prix, label','evenement':'Événement','presse':'Presse, média','partenaire':'Partenaire possible','autre':'Autre'};
 const VS={'a-traiter':'À traiter','retenu':'Retenu','ecarte':'Écarté'};
+const CATC={'':'Autre','mairie':'Mairie'};const estMairie=c=>c.categorie==='mairie';
 const PRIO={'':'—','haute':'Haute','moyenne':'Moyenne','basse':'Basse'};
 const NOM={taches:'tâche',pistes:'piste',contacts:'contact',mails:'mail',reunions:'réunion',pitch:'partie du pitch',journal:'entrée du journal',documents:'document',notes:'note de réunion',contenus:'contenu',veille:'signal de veille'};
 const V=[
@@ -23,7 +24,7 @@ const V=[
 const F={
 taches:[['titre','Tâche'],['qui','Qui (une ou plusieurs personnes)','quis'],['echeance','Échéance','date'],['heure','Heure','time'],['piste','Piste','piste'],['statut','Statut',{'a-faire':'À faire','fait':'Fait'}],['note','Note','area']],
 pistes:[['nom','Nom'],['type','Type'],['etape','Étape',ET],['priorite','Priorité',PRIO],['qui','Qui suit','qui'],['prochaine','Prochaine étape'],['relance','Date de relance','date'],['pourquoi','Pourquoi elle compte','area'],['contacts','Personnes','area'],['note','Note','area']],
-contacts:[['nom','Nom'],['org','Organisation'],['role','Rôle'],['mail','Mail','email'],['tel','Téléphone','tel'],['piste','Piste','piste'],['note','Note','area']],
+contacts:[['nom','Nom'],['org','Organisation (pour une mairie : la commune)'],['categorie','Catégorie',CATC],['role','Rôle'],['mail','Mail','email'],['tel','Téléphone','tel'],['piste','Piste','piste'],['note','Note','area']],
 mails:[['titre','Nom court'],['qui','Qui envoie','qui'],['a','À'],['cc','Copie'],['objet','Objet'],['pj','Pièce jointe'],['corps','Texte','lg'],['statut','Statut',MS],['envoye_le','Envoyé le','date'],['piste','Piste','piste']],
 reunions:[['titre','Titre'],['date','Date','date'],['heure','Heure','time'],['duree','Durée (min)','number'],['lieu','Lieu'],['ordre','Ordre du jour','area'],['compte_rendu','Compte rendu','area']],
 pitch:[['ordre','Ordre','number'],['partie','Partie'],['qui','Qui parle','qui'],['duree','Durée (s)','number'],['texte','Texte (___ = à remplir)','lg']],
@@ -32,7 +33,7 @@ documents:[['titre','Titre'],['ou','Où le trouver'],['lien','Lien (https)'],['n
 notes:[['date','Date de la réunion','date'],['titre','Titre'],['qui','Déposé par','qui'],['texte','Notes, transcription ou compte rendu','lg'],['statut','Statut',{'a-traiter':'À traiter','traitee':'Traitée'}],['resume','Ce que l’agent en a tiré','area']],
 contenus:[['titre','Sujet'],['canal','Canal',CANAL],['statut','Statut',CS],['qui','Qui s’en occupe','qui'],['date_pub','Date de publication','date'],['texte','Texte','lg'],['visuel','Visuel prévu'],['lien','Lien une fois publié'],['note','Note','area']],
 veille:[['titre','Signal'],['type','Type',VT],['statut','Statut',VS],['source','Source'],['lien','Lien (https)'],['echeance','Échéance','date'],['piste','Piste','piste'],['qui','Qui regarde','qui'],['note','Note','area']]};
-const DEF=()=>({taches:{qui:moi||'tous',statut:'a-faire',echeance:TODAY},pistes:{etape:'a-contacter',qui:moi},mails:{statut:'brouillon',qui:moi},reunions:{date:TODAY,heure:'21:00',duree:'60',lieu:'Google Meet'},pitch:{duree:'30'},journal:{date:TODAY,qui:moi},notes:{date:TODAY,qui:moi,statut:'a-traiter'},contenus:{canal:'linkedin',statut:'idee',qui:moi},veille:{type:'appel-offres',statut:'a-traiter',qui:moi}});
+const DEF=()=>({contacts:{categorie:catC==='mairie'?'mairie':''},taches:{qui:moi||'tous',statut:'a-faire',echeance:TODAY},pistes:{etape:'a-contacter',qui:moi},mails:{statut:'brouillon',qui:moi},reunions:{date:TODAY,heure:'21:00',duree:'60',lieu:'Google Meet'},pitch:{duree:'30'},journal:{date:TODAY,qui:moi},notes:{date:TODAY,qui:moi,statut:'a-traiter'},contenus:{canal:'linkedin',statut:'idee',qui:moi},veille:{type:'appel-offres',statut:'a-traiter',qui:moi}});
 
 /* ---------- outils ---------- */
 const $=s=>document.querySelector(s);
@@ -54,6 +55,7 @@ const nid=c=>c.slice(0,1)+Date.now().toString(36)+Math.random().toString(36).sli
 const lien=u=>/^https:\/\//.test(u||'')?u:'';
 let moi='',filtre='',sb=null,mode='',undo=null,monMail='';
 try{filtre=localStorage.getItem('scansa-filtre')||''}catch(e){}
+let catC='';try{catC=localStorage.getItem('scansa-cat-contacts')||''}catch(e){}
 let vueT='liste',calMois=TODAY.slice(0,7);try{vueT=localStorage.getItem('scansa-vue-taches')==='cal'?'cal':'liste'}catch(e){}
 
 /* ---------- stockage ---------- */
@@ -238,8 +240,15 @@ pitch(){const l=arr('pitch').sort((a,b)=>a.ordre-b.ordre);const tot=l.reduce((s,
   return `<h1>Le pitch</h1><p class="sub">Qui dit quoi, dans quel ordre. Les blancs <span class="blank">___</span> sont à remplir par chacun. Durée totale : ${Math.floor(tot/60)} min ${pad(tot%60)}.</p><div class="bar"><button class="btn p" data-new="pitch" type="button">Ajouter une partie</button><button class="btn" data-cppitch type="button">Copier tout le pitch</button></div>
   <div class="list">${l.map(x=>`<div class="pit" data-o="pitch/${h(x.id)}"><div><div class="q">${h(P[x.qui]||'')}</div><div class="meta">${h(x.duree||'')} s</div></div><div><div class="t">${h(x.ordre)}. ${h(x.partie)}</div><p>${h(x.texte).replace(/_{3,}/g,'<span class="blank">___</span>')}</p></div></div>`).join('')||'<div class="empty">Aucune partie.</div>'}</div>`},
 
-contacts(){const l=arr('contacts').sort((a,b)=>(a.org||a.nom||'').localeCompare(b.org||b.nom||'','fr'));return `<h1>Contacts</h1><p class="sub">${l.length} personnes et structures.</p><div class="bar"><button class="btn p" data-new="contacts" type="button">Nouveau contact</button></div>
-  <div class="cards">${l.map(c=>`<div class="card" data-o="contacts/${h(c.id)}"><h3>${h(c.nom)}</h3><div class="meta">${h(c.org)}${c.role?' · '+h(c.role):''}</div>${c.mail?`<p style="overflow-wrap:anywhere">${h(c.mail)}</p><div><button class="btn s" data-cp="${h(c.mail)}" type="button">Copier le mail</button></div>`:''}${c.tel?`<p>${h(c.tel)}</p>`:''}${c.note?`<p class="meta">${h(c.note)}</p>`:''}</div>`).join('')}</div>`},
+contacts(){const tous=arr('contacts').sort((a,b)=>(a.org||a.nom||'').localeCompare(b.org||b.nom||'','fr')||(a.nom||'').localeCompare(b.nom||'','fr'));
+  const nM=tous.filter(estMairie).length,l=tous.filter(c=>!catC||(catC==='mairie')===estMairie(c));
+  const carte=c=>`<div class="card" data-o="contacts/${h(c.id)}"><h3>${h(c.nom)}</h3><div class="meta">${h(c.org)}${c.role?' · '+h(c.role):''}</div>${!catC&&estMairie(c)?'<div><span class="tag">Mairie</span></div>':''}${c.mail?`<p style="overflow-wrap:anywhere">${h(c.mail)}</p><div><button class="btn s" data-cp="${h(c.mail)}" type="button">Copier le mail</button></div>`:''}${c.tel?`<p>${h(c.tel)}</p>`:''}${c.note?`<p class="meta">${h(c.note)}</p>`:''}</div>`;
+  let corps;if(catC==='mairie'){const g={};l.forEach(c=>(g[c.org||'Commune à préciser']||=[]).push(c));
+    corps=Object.keys(g).length?Object.entries(g).map(([v,cs])=>`<h2>${h(v)} <span class="meta">${cs.length}</span></h2><div class="cards">${cs.map(carte).join('')}</div>`).join(''):'<p class="meta">Aucun contact de mairie pour l’instant.</p>'}
+  else corps=`<div class="cards">${l.map(carte).join('')}</div>`;
+  const chC=[['','Tous',tous.length],['mairie','Mairies',nM],['autre','Autres',tous.length-nM]].map(([k,n,x])=>`<button class="chip ${catC===k?'on':''}" data-cc="${k}" type="button">${n} (${x})</button>`).join('');
+  return `<h1>Contacts</h1><p class="sub">${tous.length} personnes et structures${nM?`, dont ${nM} en mairie (${(n=>n+(n>1?' communes':' commune'))(new Set(tous.filter(estMairie).map(c=>c.org||'')).size)})`:''}.</p><div class="bar">${chC}</div><div class="bar"><button class="btn p" data-new="contacts" type="button">${catC==='mairie'?'Nouveau contact de mairie':'Nouveau contact'}</button></div>
+  ${corps}`},
 
 journal(){const l=arr('journal').sort((a,b)=>a.date<b.date?1:-1);const d=arr('documents');
   return `<h1>Journal</h1><p class="sub">Ce qui s’est passé et ce qui a été décidé, pour que personne ne refasse le chemin.</p><div class="bar"><button class="btn p" data-new="journal" type="button">Ajouter au journal</button></div>
@@ -338,6 +347,7 @@ function bind(){
   all('[data-o]',b=>b.onclick=e=>{const k=e.target.closest('a,button');if(k&&k!==b)return;if(b.dataset.sel)return;const[c,id]=b.dataset.o.split('/');edit(c,id)});
   all('[data-sel]',b=>{b.onclick=()=>{vueSel=b.dataset.sel;render()};b.ondblclick=()=>edit('contenus',b.dataset.sel)});
   all('[data-new]',b=>b.onclick=()=>edit(b.dataset.new,null));
+  all('[data-cc]',b=>b.onclick=()=>{catC=b.dataset.cc;try{localStorage.setItem('scansa-cat-contacts',catC)}catch(e){}render()});
   all('[data-vt]',b=>b.onclick=()=>{vueT=b.dataset.vt;try{localStorage.setItem('scansa-vue-taches',vueT)}catch(e){}render()});
   all('[data-cm]',b=>b.onclick=()=>{const k=+b.dataset.cm;if(!k)calMois=TODAY.slice(0,7);else{const[y,m]=calMois.split('-').map(Number);const d=new Date(y,m-1+k,1);calMois=d.getFullYear()+'-'+pad(d.getMonth()+1)}render()});
   all('[data-tel]',b=>b.onclick=()=>calTel());
